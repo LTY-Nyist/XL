@@ -74,10 +74,13 @@
         }
     }
 
+    private bool _chartRendered = false;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && _candleData.Count > 0)
+        if (!_chartRendered && !_loading && _candleData.Count > 0)
         {
+            _chartRendered = true;
             await JS.InvokeVoidAsync("renderKlineChart",
                 _candleData.Select(d => d.Date).ToArray(),
                 _candleData.Select(d => new double[] { d.Open, d.Close, d.Low, d.High }).ToArray(),
