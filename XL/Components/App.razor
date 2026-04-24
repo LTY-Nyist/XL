@@ -153,6 +153,37 @@
             myChart.resize();
         });
     };
+
+    window.renderEquityChart = function (dates, equity, benchmark) {
+        var dom = document.getElementById('equityChart');
+        if (!dom) return;
+        var chart = echarts.getInstanceByDom(dom) || echarts.init(dom);
+        chart.setOption({
+            tooltip: { trigger: 'axis', formatter: function(params) {
+                return params[0].axisValue + '<br/>' +
+                    params.map(p => p.marker + p.seriesName + ': ¥' + p.value.toLocaleString('zh-CN', {maximumFractionDigits:0})).join('<br/>');
+            }},
+            legend: { data: ['策略资金', '基准(买入持有)'], top: 8 },
+            grid: { left: '8%', right: '4%', top: 48, bottom: 60 },
+            xAxis: { type: 'category', data: dates, boundaryGap: false,
+                axisLabel: { rotate: 30, fontSize: 11 } },
+            yAxis: { type: 'value', scale: true,
+                axisLabel: { formatter: v => '¥' + (v/10000).toFixed(0) + 'w' } },
+            dataZoom: [
+                { type: 'inside', start: 0, end: 100 },
+                { type: 'slider', start: 0, end: 100, bottom: 8 }
+            ],
+            series: [
+                { name: '策略资金', type: 'line', data: equity, smooth: true,
+                  lineStyle: { width: 2 }, symbol: 'none',
+                  areaStyle: { opacity: 0.1 } },
+                { name: '基准(买入持有)', type: 'line', data: benchmark, smooth: true,
+                  lineStyle: { width: 2, type: 'dashed' }, symbol: 'none',
+                  itemStyle: { color: '#aaa' } }
+            ]
+        });
+        window.addEventListener('resize', () => chart.resize());
+    };
 </script>
 </body>
 

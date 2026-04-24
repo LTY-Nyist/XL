@@ -1,0 +1,435 @@
+@page "/backtest"
+@rendermode InteractiveServer
+@inject IJSRuntime JS
+@inject IWebHostEnvironment Env
+
+<PageTitle>回归测试</PageTitle>
+
+<div class="container-fluid py-3">
+    <h3 class="mb-4">沪深300 回归测试 — 双均线策略</h3>
+
+    @if (_loading)
+    {
+        <div class="d-flex justify-content-center my-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">加载中...</span>
+            </div>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+    else
+    {
+        <!-- 参数面板 -->
+        <div class="card mb-4">
+            <div class="card-header fw-bold">策略参数</div>
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-2">
+                        <label class="form-label">短期均线 (天)</label>
+                        <input type="number" class="form-control" min="2" max="100" @bind="_shortPeriod" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">长期均线 (天)</label>
+                        <input type="number" class="form-control" min="5" max="500" @bind="_longPeriod" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">初始资金 (元)</label>
+                        <input type="number" class="form-control" min="10000" step="10000" @bind="_initialCapital" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">手续费率 (%)</label>
+                        <input type="number" class="form-control" min="0" max="1" step="0.01" @bind="_commissionRate" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">开始日期</label>
+                        <input type="date" class="form-control" @bind="_startDate" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">结束日期</label>
+                        <input type="date" class="form-control" @bind="_endDate" />
+                    </div>
+                    <div class="col-12">
+                        <button class="btn btn-primary" @onclick="RunBacktest">运行回测</button>
+                        <button class="btn btn-outline-secondary ms-2" @onclick="ResetParams">重置参数</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (_result != null)
+        {
+            <!-- 收益概览 -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-2">
+                    <div class="card text-center h-100 @(_result.TotalReturn >= 0 ? "border-success" : "border-danger")">
+                        <div class="card-body">
+                            <div class="text-muted small">总收益率</div>
+                            <div class="fs-4 fw-bold @(_result.TotalReturn >= 0 ? "text-success" : "text-danger")">
+                                @_result.TotalReturn.ToString("+0.00;-0.00")%
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card text-center h-100">
+                        <div class="card-body">
+                            <div class="text-muted small">最终资金</div>
+                            <div class="fs-5 fw-bold">¥@_result.FinalCapital.ToString("N0")</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card text-center h-100">
+                        <div class="card-body">
+                            <div class="text-muted small">年化收益率</div>
+                            <div class="fs-5 fw-bold @(_result.AnnualReturn >= 0 ? "text-success" : "text-danger")">
+                                @_result.AnnualReturn.ToString("+0.00;-0.00")%
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card text-center h-100 border-danger">
+                        <div class="card-body">
+                            <div class="text-muted small">最大回撤</div>
+                            <div class="fs-5 fw-bold text-danger">@_result.MaxDrawdown.ToString("0.00")%</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card text-center h-100">
+                        <div class="card-body">
+                            <div class="text-muted small">交易次数</div>
+                            <div class="fs-5 fw-bold">@_result.TradeCount 次</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card text-center h-100">
+                        <div class="card-body">
+                            <div class="text-muted small">胜率</div>
+                            <div class="fs-5 fw-bold @(_result.WinRate >= 50 ? "text-success" : "text-danger")">
+                                @_result.WinRate.ToString("0.0")%
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 收益曲线图 -->
+            <div class="card mb-4">
+                <div class="card-header fw-bold">资金曲线 vs 基准 (买入持有)</div>
+                <div class="card-body p-0">
+                    <div id="equityChart" style="width:100%;height:400px;"></div>
+                </div>
+            </div>
+
+            <!-- 交易记录 -->
+            <div class="card">
+                <div class="card-header fw-bold">交易记录 (@_result.Trades.Count 笔)</div>
+                <div class="card-body p-0">
+                    <div style="max-height:400px;overflow-y:auto;">
+                        <table class="table table-sm table-striped table-hover mb-0">
+                            <thead class="table-dark sticky-top">
+                                <tr>
+                                    <th>#</th>
+                                    <th>买入日期</th>
+                                    <th>买入价</th>
+                                    <th>卖出日期</th>
+                                    <th>卖出价</th>
+                                    <th>收益率</th>
+                                    <th>盈亏 (元)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (int i = 0; i < _result.Trades.Count; i++)
+                                {
+                                    var t = _result.Trades[i];
+                                    <tr>
+                                        <td>@(i + 1)</td>
+                                        <td>@t.BuyDate</td>
+                                        <td>@t.BuyPrice.ToString("F3")</td>
+                                        <td>@(t.SellDate ?? "持仓中")</td>
+                                        <td>@(t.SellPrice?.ToString("F3") ?? "-")</td>
+                                        <td class="@(t.ReturnPct >= 0 ? "text-success" : "text-danger")">
+                                            @(t.SellDate != null ? t.ReturnPct.ToString("+0.00;-0.00") + "%" : "-")
+                                        </td>
+                                        <td class="@(t.PnL >= 0 ? "text-success" : "text-danger")">
+                                            @(t.SellDate != null ? "¥" + t.PnL.ToString("N0") : "-")
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    // ── 数据 ──────────────────────────────────────────────
+    private List<CandleRow> _allData = new();
+    private bool _loading = true;
+    private string? _error;
+
+    // ── 参数 ──────────────────────────────────────────────
+    private int _shortPeriod = 5;
+    private int _longPeriod = 20;
+    private double _initialCapital = 100000;
+    private double _commissionRate = 0.03;   // %
+    private DateTime _startDate = new DateTime(2015, 1, 1);
+    private DateTime _endDate = new DateTime(2024, 12, 31);
+
+    // ── 结果 ──────────────────────────────────────────────
+    private BacktestResult? _result;
+
+    // ── 生命周期 ──────────────────────────────────────────
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var csvPath = Path.Combine(Env.ContentRootPath, "sh000300.csv");
+            if (!File.Exists(csvPath))
+                csvPath = Path.GetFullPath(Path.Combine(Env.ContentRootPath, "..", "..", "..", "sh000300.csv"));
+            if (!File.Exists(csvPath))
+                throw new FileNotFoundException("找不到 sh000300.csv 文件");
+
+            var lines = await File.ReadAllLinesAsync(csvPath);
+            for (int i = 1; i < lines.Length; i++)
+            {
+                var p = lines[i].Split(',');
+                if (p.Length < 5) continue;
+                if (!DateTime.TryParse(p[0], out var dt)) continue;
+                _allData.Add(new CandleRow
+                {
+                    Date = dt,
+                    Open  = double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture),
+                    High  = double.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture),
+                    Low   = double.Parse(p[3], System.Globalization.CultureInfo.InvariantCulture),
+                    Close = double.Parse(p[4], System.Globalization.CultureInfo.InvariantCulture),
+                });
+            }
+        }
+        catch (Exception ex) { _error = $"加载数据失败: {ex.Message}"; }
+        finally { _loading = false; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _allData.Count > 0 && _error == null)
+        {
+            RunBacktest();
+            StateHasChanged();
+        }
+        if (_result != null && _chartDirty)
+        {
+            _chartDirty = false;
+            await RenderChart();
+        }
+    }
+
+    private bool _chartDirty = false;
+
+    // ── 回测逻辑 ──────────────────────────────────────────
+    private void RunBacktest()
+    {
+        if (_shortPeriod >= _longPeriod)
+        {
+            _error = "短期均线必须小于长期均线";
+            return;
+        }
+        _error = null;
+
+        var data = _allData
+            .Where(d => d.Date >= _startDate && d.Date <= _endDate)
+            .OrderBy(d => d.Date)
+            .ToList();
+
+        if (data.Count < _longPeriod + 1)
+        {
+            _error = "数据不足，请调整日期范围或均线参数";
+            return;
+        }
+
+        double commission = _commissionRate / 100.0;
+        double capital = _initialCapital;
+        double shares = 0;
+        bool inPosition = false;
+        double buyPrice = 0;
+        string buyDate = "";
+
+        var trades = new List<TradeRecord>();
+        var equityCurve = new List<(string date, double equity)>();
+        var benchmarkCurve = new List<(string date, double equity)>();
+        double benchmarkShares = _initialCapital / data[0].Close;
+
+        // 计算均线
+        var closes = data.Select(d => d.Close).ToArray();
+        var shortMa = CalcMA(closes, _shortPeriod);
+        var longMa  = CalcMA(closes, _longPeriod);
+
+        for (int i = _longPeriod; i < data.Count; i++)
+        {
+            var today = data[i];
+            double equity = inPosition ? shares * today.Close : capital;
+            equityCurve.Add((today.Date.ToString("yyyy-MM-dd"), equity));
+            benchmarkCurve.Add((today.Date.ToString("yyyy-MM-dd"), benchmarkShares * today.Close));
+
+            bool goldCross = shortMa[i] > longMa[i] && shortMa[i - 1] <= longMa[i - 1];
+            bool deadCross = shortMa[i] < longMa[i] && shortMa[i - 1] >= longMa[i - 1];
+
+            if (goldCross && !inPosition)
+            {
+                // 买入
+                double cost = capital * (1 - commission);
+                shares = cost / today.Close;
+                capital = 0;
+                inPosition = true;
+                buyPrice = today.Close;
+                buyDate = today.Date.ToString("yyyy-MM-dd");
+            }
+            else if (deadCross && inPosition)
+            {
+                // 卖出
+                double proceeds = shares * today.Close * (1 - commission);
+                double pnl = proceeds - _initialCapital * (buyPrice > 0 ? 1 : 0);
+                // 精确盈亏
+                double costBasis = shares * buyPrice * (1 + commission);
+                pnl = proceeds - costBasis;
+                double ret = (today.Close - buyPrice) / buyPrice * 100;
+                trades.Add(new TradeRecord
+                {
+                    BuyDate = buyDate,
+                    BuyPrice = buyPrice,
+                    SellDate = today.Date.ToString("yyyy-MM-dd"),
+                    SellPrice = today.Close,
+                    ReturnPct = ret,
+                    PnL = pnl
+                });
+                capital = proceeds;
+                shares = 0;
+                inPosition = false;
+            }
+        }
+
+        // 若仍持仓，记录未平仓交易
+        if (inPosition && data.Count > 0)
+        {
+            trades.Add(new TradeRecord
+            {
+                BuyDate = buyDate,
+                BuyPrice = buyPrice,
+                SellDate = null,
+                SellPrice = null,
+                ReturnPct = 0,
+                PnL = 0
+            });
+        }
+
+        double finalCapital = inPosition ? shares * data.Last().Close : capital;
+        double totalReturn = (finalCapital - _initialCapital) / _initialCapital * 100;
+        double years = (data.Last().Date - data.First().Date).TotalDays / 365.25;
+        double annualReturn = years > 0 ? (Math.Pow(finalCapital / _initialCapital, 1.0 / years) - 1) * 100 : 0;
+
+        // 最大回撤
+        double peak = _initialCapital, maxDD = 0;
+        foreach (var (_, eq) in equityCurve)
+        {
+            if (eq > peak) peak = eq;
+            double dd = (peak - eq) / peak * 100;
+            if (dd > maxDD) maxDD = dd;
+        }
+
+        // 胜率
+        var closedTrades = trades.Where(t => t.SellDate != null).ToList();
+        double winRate = closedTrades.Count > 0
+            ? closedTrades.Count(t => t.ReturnPct > 0) * 100.0 / closedTrades.Count
+            : 0;
+
+        _result = new BacktestResult
+        {
+            TotalReturn = totalReturn,
+            FinalCapital = finalCapital,
+            AnnualReturn = annualReturn,
+            MaxDrawdown = maxDD,
+            TradeCount = closedTrades.Count,
+            WinRate = winRate,
+            Trades = trades,
+            EquityCurve = equityCurve,
+            BenchmarkCurve = benchmarkCurve
+        };
+        _chartDirty = true;
+    }
+
+    private void ResetParams()
+    {
+        _shortPeriod = 5;
+        _longPeriod = 20;
+        _initialCapital = 100000;
+        _commissionRate = 0.03;
+        _startDate = new DateTime(2015, 1, 1);
+        _endDate = new DateTime(2024, 12, 31);
+        _result = null;
+    }
+
+    private async Task RenderChart()
+    {
+        if (_result == null) return;
+        var dates = _result.EquityCurve.Select(e => e.date).ToArray();
+        var equity = _result.EquityCurve.Select(e => Math.Round(e.equity, 2)).ToArray();
+        var bench  = _result.BenchmarkCurve.Select(e => Math.Round(e.equity, 2)).ToArray();
+        await JS.InvokeVoidAsync("renderEquityChart", dates, equity, bench);
+    }
+
+    // ── 均线计算 ──────────────────────────────────────────
+    private static double[] CalcMA(double[] closes, int period)
+    {
+        var ma = new double[closes.Length];
+        for (int i = 0; i < closes.Length; i++)
+        {
+            if (i < period - 1) { ma[i] = double.NaN; continue; }
+            double sum = 0;
+            for (int j = i - period + 1; j <= i; j++) sum += closes[j];
+            ma[i] = sum / period;
+        }
+        return ma;
+    }
+
+    // ── 数据模型 ──────────────────────────────────────────
+    private class CandleRow
+    {
+        public DateTime Date { get; set; }
+        public double Open { get; set; }
+        public double High { get; set; }
+        public double Low { get; set; }
+        public double Close { get; set; }
+    }
+
+    private class TradeRecord
+    {
+        public string BuyDate { get; set; } = "";
+        public double BuyPrice { get; set; }
+        public string? SellDate { get; set; }
+        public double? SellPrice { get; set; }
+        public double ReturnPct { get; set; }
+        public double PnL { get; set; }
+    }
+
+    private class BacktestResult
+    {
+        public double TotalReturn { get; set; }
+        public double FinalCapital { get; set; }
+        public double AnnualReturn { get; set; }
+        public double MaxDrawdown { get; set; }
+        public int TradeCount { get; set; }
+        public double WinRate { get; set; }
+        public List<TradeRecord> Trades { get; set; } = new();
+        public List<(string date, double equity)> EquityCurve { get; set; } = new();
+        public List<(string date, double equity)> BenchmarkCurve { get; set; } = new();
+    }
+}
