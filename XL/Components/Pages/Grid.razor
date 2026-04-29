@@ -298,6 +298,7 @@
         var equityCurve    = new List<(string date, double equity)>();
         var positionCurve  = new List<(string date, double pos)>();
         var benchmarkCurve = new List<(string date, double equity)>();
+        var priceCurve     = new List<(string date, double price)>();
         double benchShares = _initialCapital / firstPrice;
 
         trades.Add(new TradeRecord
@@ -382,6 +383,7 @@
             equityCurve.Add((data[i].Date.ToString("yyyy-MM-dd"), equity));
             positionCurve.Add((data[i].Date.ToString("yyyy-MM-dd"), positionPct));
             benchmarkCurve.Add((data[i].Date.ToString("yyyy-MM-dd"), benchShares * price));
+            priceCurve.Add((data[i].Date.ToString("yyyy-MM-dd"), price));
         }
 
         double finalTotal = equityCurve.Last().equity;
@@ -411,6 +413,7 @@
             EquityCurve     = equityCurve,
             PositionCurve   = positionCurve,
             BenchmarkCurve  = benchmarkCurve,
+            PriceCurve      = priceCurve,
         };
         _chartDirty = true;
     }
@@ -435,10 +438,9 @@
         if (_result == null) return;
         var dates  = _result.EquityCurve.Select(e => e.date).ToArray();
         var equity = _result.EquityCurve.Select(e => Math.Round(e.equity, 2)).ToArray();
-        var bench  = _result.BenchmarkCurve.Select(e => Math.Round(e.equity, 2)).ToArray();
         var pos    = _result.PositionCurve.Select(e => Math.Round(e.pos, 2)).ToArray();
+        var price  = _result.PriceCurve.Select(e => Math.Round(e.price, 3)).ToArray();
 
-        // 买卖点：[date, price, direction, positionChange, positionAfter, cash, totalAsset]
         var tradePoints = _result.Trades.Select(t => new object[]
         {
             t.Date, t.Price, t.Direction,
@@ -446,7 +448,7 @@
             Math.Round(t.Cash, 0), Math.Round(t.TotalAsset, 0)
         }).ToArray();
 
-        await JS.InvokeVoidAsync("renderGridMainChart", dates, equity, bench, tradePoints);
+        await JS.InvokeVoidAsync("renderGridMainChart", dates, equity, price, tradePoints);
         await JS.InvokeVoidAsync("renderGridPositionChart", dates, pos, tradePoints);
     }
 
@@ -476,5 +478,6 @@
         public List<(string date, double equity)> EquityCurve { get; set; } = new();
         public List<(string date, double pos)> PositionCurve { get; set; } = new();
         public List<(string date, double equity)> BenchmarkCurve { get; set; } = new();
+        public List<(string date, double price)> PriceCurve { get; set; } = new();
     }
 }

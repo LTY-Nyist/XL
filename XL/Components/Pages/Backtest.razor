@@ -351,6 +351,11 @@
             ? closedTrades.Count(t => t.ReturnPct > 0) * 100.0 / closedTrades.Count
             : 0;
 
+        var priceCurve = equityCurve.Select((e, idx) => {
+            // equityCurve 从 _longPeriod 开始，对应 data[_longPeriod..]
+            return (e.date, data[_longPeriod + idx].Close);
+        }).ToList();
+
         _result = new BacktestResult
         {
             TotalReturn = totalReturn,
@@ -361,7 +366,8 @@
             WinRate = winRate,
             Trades = trades,
             EquityCurve = equityCurve,
-            BenchmarkCurve = benchmarkCurve
+            BenchmarkCurve = benchmarkCurve,
+            PriceCurve = priceCurve
         };
         _chartDirty = true;
     }
@@ -380,10 +386,10 @@
     private async Task RenderChart()
     {
         if (_result == null) return;
-        var dates = _result.EquityCurve.Select(e => e.date).ToArray();
+        var dates  = _result.EquityCurve.Select(e => e.date).ToArray();
         var equity = _result.EquityCurve.Select(e => Math.Round(e.equity, 2)).ToArray();
-        var bench  = _result.BenchmarkCurve.Select(e => Math.Round(e.equity, 2)).ToArray();
-        await JS.InvokeVoidAsync("renderEquityChart", dates, equity, bench);
+        var price  = _result.PriceCurve.Select(e => Math.Round(e.price, 3)).ToArray();
+        await JS.InvokeVoidAsync("renderEquityChart", dates, equity, price);
     }
 
     // ── 均线计算 ──────────────────────────────────────────
@@ -431,5 +437,6 @@
         public List<TradeRecord> Trades { get; set; } = new();
         public List<(string date, double equity)> EquityCurve { get; set; } = new();
         public List<(string date, double equity)> BenchmarkCurve { get; set; } = new();
+        public List<(string date, double price)> PriceCurve { get; set; } = new();
     }
 }

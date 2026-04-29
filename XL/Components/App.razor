@@ -69,30 +69,43 @@
     };
 
     // ── 双均线策略资金曲线 ────────────────────────────────
-    window.renderEquityChart = function (dates, equity, benchmark) {
+    window.renderEquityChart = function (dates, equity, price) {
         var dom = document.getElementById('equityChart');
         if (!dom) return;
         var existing = echarts.getInstanceByDom(dom);
         if (existing) existing.dispose();
         var chart = echarts.init(dom);
         chart.setOption({
-            tooltip: { trigger: 'axis', formatter: function(params) {
-                return params[0].axisValue + '<br/>' +
-                    params.map(function(p) {
-                        return p.marker + p.seriesName + ': ¥' +
-                            Number(p.value).toLocaleString('zh-CN', {maximumFractionDigits: 0});
-                    }).join('<br/>');
-            }},
-            legend: { data: ['策略资金', '基准(买入持有)'], top: 8 },
-            grid: { left: '8%', right: '4%', top: 48, bottom: 60 },
+            tooltip: {
+                trigger: 'axis',
+                formatter: function(params) {
+                    var lines = [params[0].axisValue];
+                    params.forEach(function(p) {
+                        if (p.seriesName === '沪深300指数') {
+                            lines.push(p.marker + p.seriesName + ': ' + Number(p.value).toFixed(2) + ' 点');
+                        } else {
+                            lines.push(p.marker + p.seriesName + ': ¥' +
+                                Number(p.value).toLocaleString('zh-CN', {maximumFractionDigits: 0}));
+                        }
+                    });
+                    return lines.join('<br/>');
+                }
+            },
+            legend: { data: ['策略资金', '沪深300指数'], top: 8 },
+            grid: { left: '8%', right: '8%', top: 48, bottom: 60 },
             xAxis: { type: 'category', data: dates, boundaryGap: false, axisLabel: { rotate: 30, fontSize: 11 } },
-            yAxis: { type: 'value', scale: true, axisLabel: { formatter: function(v) { return '¥' + (v/10000).toFixed(0) + 'w'; } } },
+            yAxis: [
+                { type: 'value', scale: true, name: '资金 (元)',
+                  axisLabel: { formatter: function(v) { return '¥' + (v/10000).toFixed(0) + 'w'; } } },
+                { type: 'value', scale: true, name: '指数 (点)', nameLocation: 'start', alignTicks: false,
+                  axisLabel: { formatter: function(v) { return v.toFixed(0); } }, splitLine: { show: false } }
+            ],
             dataZoom: [{ type: 'inside' }, { type: 'slider', bottom: 8 }],
             series: [
-                { name: '策略资金', type: 'line', data: equity, smooth: true, symbol: 'none',
+                { name: '策略资金', type: 'line', yAxisIndex: 0, data: equity, smooth: true, symbol: 'none',
                   lineStyle: { width: 2 }, areaStyle: { opacity: 0.1 } },
-                { name: '基准(买入持有)', type: 'line', data: benchmark, smooth: true, symbol: 'none',
-                  lineStyle: { width: 2, type: 'dashed' }, itemStyle: { color: '#aaa' } }
+                { name: '沪深300指数', type: 'line', yAxisIndex: 1, data: price, smooth: true, symbol: 'none',
+                  lineStyle: { width: 1.5, type: 'dotted', color: '#f5a623' }, itemStyle: { color: '#f5a623' } }
             ]
         });
         window.addEventListener('resize', function() { chart.resize(); });
@@ -100,7 +113,7 @@
 
     // ── 网格策略：资产曲线 + 买卖点 ──────────────────────
     // tradePoints: [[date, price, direction, posChange, posAfter, cash, totalAsset], ...]
-    window.renderGridMainChart = function (dates, equity, benchmark, tradePoints) {
+    window.renderGridMainChart = function (dates, equity, price, tradePoints) {
         var dom = document.getElementById('gridMainChart');
         if (!dom) return;
         var existing = echarts.getInstanceByDom(dom);
@@ -138,6 +151,8 @@
                                 '<br/>现金: ¥' + Number(e.cash).toLocaleString('zh-CN', {maximumFractionDigits: 0}) +
                                 '<br/>总资产: ¥' + Number(e.total).toLocaleString('zh-CN', {maximumFractionDigits: 0})
                             );
+                        } else if (p.seriesName === '沪深300指数') {
+                            lines.push(p.marker + p.seriesName + ': ' + Number(p.value).toFixed(2) + ' 点');
                         } else {
                             lines.push(p.marker + p.seriesName + ': ¥' +
                                 Number(p.value).toLocaleString('zh-CN', {maximumFractionDigits: 0}));
@@ -146,19 +161,24 @@
                     return lines.join('<br/>');
                 }
             },
-            legend: { data: ['策略资产', '基准(买入持有)', '买入点', '卖出点'], top: 8 },
-            grid: { left: '8%', right: '4%', top: 48, bottom: 70 },
+            legend: { data: ['策略资产', '沪深300指数', '买入点', '卖出点'], top: 8 },
+            grid: { left: '8%', right: '8%', top: 48, bottom: 70 },
             xAxis: { type: 'category', data: dates, boundaryGap: false, axisLabel: { rotate: 30, fontSize: 11 } },
-            yAxis: { type: 'value', scale: true, axisLabel: { formatter: function(v) { return '¥' + (v/10000).toFixed(0) + 'w'; } } },
+            yAxis: [
+                { type: 'value', scale: true, name: '资金 (元)',
+                  axisLabel: { formatter: function(v) { return '¥' + (v/10000).toFixed(0) + 'w'; } } },
+                { type: 'value', scale: true, name: '指数 (点)', nameLocation: 'start', alignTicks: false,
+                  axisLabel: { formatter: function(v) { return v.toFixed(0); } }, splitLine: { show: false } }
+            ],
             dataZoom: [{ type: 'inside' }, { type: 'slider', bottom: 8 }],
             series: [
-                { name: '策略资产', type: 'line', data: equity, smooth: true, symbol: 'none',
+                { name: '策略资产', type: 'line', yAxisIndex: 0, data: equity, smooth: true, symbol: 'none',
                   lineStyle: { width: 2 }, areaStyle: { opacity: 0.08 }, itemStyle: { color: '#5470c6' } },
-                { name: '基准(买入持有)', type: 'line', data: benchmark, smooth: true, symbol: 'none',
-                  lineStyle: { width: 1.5, type: 'dashed' }, itemStyle: { color: '#aaa' } },
-                { name: '买入点', type: 'scatter', data: buyPoints,
+                { name: '沪深300指数', type: 'line', yAxisIndex: 1, data: price, smooth: true, symbol: 'none',
+                  lineStyle: { width: 1.5, type: 'dotted', color: '#f5a623' }, itemStyle: { color: '#f5a623' } },
+                { name: '买入点', type: 'scatter', yAxisIndex: 0, data: buyPoints,
                   symbol: 'triangle', symbolSize: 12, itemStyle: { color: '#ef232a' }, z: 10 },
-                { name: '卖出点', type: 'scatter', data: sellPoints,
+                { name: '卖出点', type: 'scatter', yAxisIndex: 0, data: sellPoints,
                   symbol: 'triangle', symbolSize: 12, symbolRotate: 180, itemStyle: { color: '#14b143' }, z: 10 }
             ]
         });
