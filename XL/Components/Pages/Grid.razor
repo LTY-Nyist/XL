@@ -142,9 +142,9 @@
 
             <!-- 资金曲线 -->
             <div class="card mb-4">
-                <div class="card-header fw-bold">资产曲线 vs 基准 (买入持有)</div>
+                <div class="card-header fw-bold">价格走势 + 买卖点 / 资产曲线 vs 基准</div>
                 <div class="card-body p-0">
-                    <div id="gridEquityChart" style="width:100%;height:420px;"></div>
+                    <div id="gridMainChart" style="width:100%;height:500px;"></div>
                 </div>
             </div>
 
@@ -437,8 +437,17 @@
         var equity = _result.EquityCurve.Select(e => Math.Round(e.equity, 2)).ToArray();
         var bench  = _result.BenchmarkCurve.Select(e => Math.Round(e.equity, 2)).ToArray();
         var pos    = _result.PositionCurve.Select(e => Math.Round(e.pos, 2)).ToArray();
-        await JS.InvokeVoidAsync("renderGridEquityChart", dates, equity, bench);
-        await JS.InvokeVoidAsync("renderGridPositionChart", dates, pos);
+
+        // 买卖点：[date, price, direction, positionChange, positionAfter, cash, totalAsset]
+        var tradePoints = _result.Trades.Select(t => new object[]
+        {
+            t.Date, t.Price, t.Direction,
+            Math.Round(t.PositionChange, 1), Math.Round(t.PositionAfter, 1),
+            Math.Round(t.Cash, 0), Math.Round(t.TotalAsset, 0)
+        }).ToArray();
+
+        await JS.InvokeVoidAsync("renderGridMainChart", dates, equity, bench, tradePoints);
+        await JS.InvokeVoidAsync("renderGridPositionChart", dates, pos, tradePoints);
     }
 
     // ── 模型 ──────────────────────────────────────────────
