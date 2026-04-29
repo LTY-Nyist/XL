@@ -26,6 +26,9 @@
             <div class="card-header fw-bold">策略参数</div>
             <div class="card-body">
                 <div class="row g-3 align-items-end">
+
+                    <div class="col-12"><span class="fw-semibold text-secondary small">基础设置</span></div>
+
                     <div class="col-md-2">
                         <label class="form-label">初始资金 (元)</label>
                         <input type="number" class="form-control" min="10000" step="10000" @bind="_initialCapital" />
@@ -41,26 +44,6 @@
                         <div class="form-text">持仓上限，不会超过此值</div>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label">下跌幅度触发 (%)</label>
-                        <input type="number" class="form-control" min="0.1" max="50" step="0.1" @bind="_dropTrigger" />
-                        <div class="form-text">相对上次操作价下跌多少买入</div>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">每次买入仓位 (%)</label>
-                        <input type="number" class="form-control" min="1" max="50" step="1" @bind="_buyStep" />
-                        <div class="form-text">每次触发买入的仓位增量</div>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">上涨幅度触发 (%)</label>
-                        <input type="number" class="form-control" min="0.1" max="50" step="0.1" @bind="_riseTrigger" />
-                        <div class="form-text">相对上次操作价上涨多少卖出</div>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">每次卖出仓位 (%)</label>
-                        <input type="number" class="form-control" min="1" max="50" step="1" @bind="_sellStep" />
-                        <div class="form-text">每次触发卖出的仓位减量</div>
-                    </div>
-                    <div class="col-md-2">
                         <label class="form-label">手续费率 (%)</label>
                         <input type="number" class="form-control" min="0" max="1" step="0.01" @bind="_commissionRate" />
                     </div>
@@ -72,6 +55,48 @@
                         <label class="form-label">结束日期</label>
                         <input type="date" class="form-control" @bind="_endDate" />
                     </div>
+
+                    <div class="col-12 mt-2"><span class="fw-semibold text-secondary small">高低点参考</span></div>
+
+                    <div class="col-md-2">
+                        <label class="form-label">参考年数 (年)</label>
+                        <input type="number" class="form-control" min="0.5" max="20" step="0.5" @bind="_refYears" />
+                        <div class="form-text">向前查找高低点的时间窗口</div>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">基础跌幅 (%)</label>
+                        <input type="number" class="form-control" min="0.1" max="80" step="0.5" @bind="_baseDropPct" />
+                        <div class="form-text">最近是高点时，跌超此幅度才开始加仓</div>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">基础涨幅 (%)</label>
+                        <input type="number" class="form-control" min="0.1" max="80" step="0.5" @bind="_baseRisePct" />
+                        <div class="form-text">最近是低点时，涨超此幅度才开始减仓</div>
+                    </div>
+
+                    <div class="col-12 mt-2"><span class="fw-semibold text-secondary small">网格触发</span></div>
+
+                    <div class="col-md-2">
+                        <label class="form-label">下跌触发幅度 (%)</label>
+                        <input type="number" class="form-control" min="0.1" max="50" step="0.1" @bind="_dropTrigger" />
+                        <div class="form-text">越过基础跌幅后，每跌此幅度加仓一次</div>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">每次买入仓位 (%)</label>
+                        <input type="number" class="form-control" min="1" max="50" step="1" @bind="_buyStep" />
+                        <div class="form-text">每次触发买入的仓位增量</div>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">上涨触发幅度 (%)</label>
+                        <input type="number" class="form-control" min="0.1" max="50" step="0.1" @bind="_riseTrigger" />
+                        <div class="form-text">越过基础涨幅后，每涨此幅度减仓一次</div>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">每次卖出仓位 (%)</label>
+                        <input type="number" class="form-control" min="1" max="50" step="1" @bind="_sellStep" />
+                        <div class="form-text">每次触发卖出的仓位减量</div>
+                    </div>
+
                     <div class="col-12">
                         <button class="btn btn-primary" @onclick="RunBacktest">运行回测</button>
                         <button class="btn btn-outline-secondary ms-2" @onclick="ResetParams">重置参数</button>
@@ -80,8 +105,217 @@
             </div>
         </div>
 
+        <!-- 策略逻辑说明（可折叠） -->
+        <div class="card mb-4">
+            <div class="card-header fw-bold d-flex justify-content-between align-items-center"
+                 style="cursor:pointer" @onclick="() => _formulaExpanded = !_formulaExpanded">
+                <span>策略逻辑 &amp; 计算公式</span>
+                <span class="text-muted small">@(_formulaExpanded ? "▲ 收起" : "▼ 展开")</span>
+            </div>
+            @if (_formulaExpanded)
+            {
+            <div class="card-body">
+                <div class="row g-4">
+
+                    <!-- 参考窗口 -->
+                    <div class="col-md-6">
+                        <h6 class="text-secondary">① 参考窗口高低点</h6>
+                        <div class="bg-light rounded p-3 font-monospace small">
+                            <div>参考窗口 = [ 结束日期 − @_refYears 年, 结束日期 ]</div>
+                            <div class="mt-1">高点 = max(收盘价) in 参考窗口</div>
+                            <div>低点 = min(收盘价) in 参考窗口</div>
+                            <div class="mt-1 text-danger">若 高点日期 ≥ 低点日期 → 最近是高点</div>
+                            <div class="text-success">若 低点日期 &gt; 高点日期 → 最近是低点</div>
+                        </div>
+                    </div>
+
+                    <!-- 解锁阈值 -->
+                    <div class="col-md-6">
+                        <h6 class="text-secondary">② 解锁阈值价格</h6>
+                        <div class="bg-light rounded p-3 font-monospace small">
+                            <div class="text-danger">
+                                最近是高点时：<br/>
+                                &nbsp;&nbsp;加仓解锁价 = 高点 × (1 − @_baseDropPct%) <br/>
+                                &nbsp;&nbsp;即：高点跌超 @_baseDropPct% 后才允许加仓
+                            </div>
+                            <div class="mt-2 text-success">
+                                最近是低点时：<br/>
+                                &nbsp;&nbsp;减仓解锁价 = 低点 × (1 + @_baseRisePct%) <br/>
+                                &nbsp;&nbsp;即：低点涨超 @_baseRisePct% 后才允许减仓
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 买入逻辑 -->
+                    <div class="col-md-6">
+                        <h6 class="text-secondary">③ 加仓触发逻辑</h6>
+                        <div class="bg-light rounded p-3 font-monospace small">
+                            <div class="text-danger">最近是高点：</div>
+                            <div>&nbsp;&nbsp;条件：当前价 ≤ 加仓解锁价</div>
+                            <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;且 (当前价 − 网格基准价) / 网格基准价 ≤ −@_dropTrigger%</div>
+                            <div>&nbsp;&nbsp;操作：仓位 += @_buyStep%，上限 @_maxPosition%</div>
+                            <div class="mt-2 text-success">最近是低点：</div>
+                            <div>&nbsp;&nbsp;条件：(当前价 − 网格基准价) / 网格基准价 ≤ −@_dropTrigger%</div>
+                            <div>&nbsp;&nbsp;操作：仓位 += @_buyStep%，上限 @_maxPosition%</div>
+                            <div class="mt-2">
+                                买入金额 = 总资产 × (仓位增量 / 100)<br/>
+                                实际成本 = 买入金额 × (1 + @_commissionRate%)
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 卖出逻辑 -->
+                    <div class="col-md-6">
+                        <h6 class="text-secondary">④ 减仓触发逻辑</h6>
+                        <div class="bg-light rounded p-3 font-monospace small">
+                            <div class="text-danger">最近是高点：</div>
+                            <div>&nbsp;&nbsp;条件：(当前价 − 网格基准价) / 网格基准价 ≥ +@_riseTrigger%</div>
+                            <div>&nbsp;&nbsp;操作：仓位 −= @_sellStep%，下限 @_basePosition%</div>
+                            <div class="mt-2 text-success">最近是低点：</div>
+                            <div>&nbsp;&nbsp;条件：当前价 ≥ 减仓解锁价</div>
+                            <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;且 (当前价 − 网格基准价) / 网格基准价 ≥ +@_riseTrigger%</div>
+                            <div>&nbsp;&nbsp;操作：仓位 −= @_sellStep%，下限 @_basePosition%</div>
+                            <div class="mt-2">
+                                卖出股数 = 持股数 × (仓位减量 / 当前仓位)<br/>
+                                实际所得 = 卖出股数 × 当前价 × (1 − @_commissionRate%)
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 绩效指标 -->
+                    <div class="col-md-6">
+                        <h6 class="text-secondary">⑤ 绩效指标公式</h6>
+                        <div class="bg-light rounded p-3 font-monospace small">
+                            <div>总收益率 = (最终资产 − 初始资金) / 初始资金 × 100%</div>
+                            <div class="mt-1">年化收益率 = (最终资产 / 初始资金)^(1/年数) − 1</div>
+                            <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;年数 = 总天数 / 365.25</div>
+                            <div class="mt-1">最大回撤 = max[ (历史峰值 − 当日资产) / 历史峰值 ] × 100%</div>
+                        </div>
+                    </div>
+
+                    <!-- 仓位约束 -->
+                    <div class="col-md-6">
+                        <h6 class="text-secondary">⑥ 仓位约束</h6>
+                        <div class="bg-light rounded p-3 font-monospace small">
+                            <div>底仓 @_basePosition% ≤ 当前仓位 ≤ 最高仓位 @_maxPosition%</div>
+                            <div class="mt-1">每日收盘后重算实际仓位：</div>
+                            <div>&nbsp;&nbsp;仓位 = 持股市值 / 总资产 × 100%</div>
+                            <div>&nbsp;&nbsp;若低于底仓则强制设为 @_basePosition%</div>
+                            <div class="mt-1">网格基准价在每次实际操作后更新为当日价格</div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- 动态计算器 -->
+                <hr class="my-4"/>
+                <h6 class="text-secondary mb-3">🧮 动态计算器 — 输入日期，实时计算高低点与触发价</h6>
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-2">
+                        <label class="form-label small">计算基准日期</label>
+                        <input type="date" class="form-control form-control-sm"
+                               @bind="_calcDate" @bind:after="UpdateCalcPreview" />
+                        <div class="form-text">以此日期往前 @_refYears 年查找高低点</div>
+                    </div>
+                    @if (_calcPreview != null)
+                    {
+                        <div class="col-md-10">
+                            <div class="row g-2">
+                                <div class="col-auto">
+                                    <div class="border rounded px-3 py-2 small">
+                                        <div class="text-muted">参考窗口</div>
+                                        <div class="fw-bold">@_calcPreview.WinStart.ToString("yyyy-MM-dd") ~ @_calcPreview.WinEnd.ToString("yyyy-MM-dd")</div>
+                                    </div>
+                                </div>
+                                <div class="col-auto">
+                                    <div class="border rounded px-3 py-2 small border-danger">
+                                        <div class="text-muted">区间最高点</div>
+                                        <div class="fw-bold text-danger">@_calcPreview.High.ToString("F2") 点</div>
+                                        <div class="text-muted">@_calcPreview.HighDate.ToString("yyyy-MM-dd")</div>
+                                    </div>
+                                </div>
+                                <div class="col-auto">
+                                    <div class="border rounded px-3 py-2 small border-success">
+                                        <div class="text-muted">区间最低点</div>
+                                        <div class="fw-bold text-success">@_calcPreview.Low.ToString("F2") 点</div>
+                                        <div class="text-muted">@_calcPreview.LowDate.ToString("yyyy-MM-dd")</div>
+                                    </div>
+                                </div>
+                                <div class="col-auto">
+                                    <div class="border rounded px-3 py-2 small @(_calcPreview.RecentIsHigh ? "border-danger bg-danger bg-opacity-10" : "border-success bg-success bg-opacity-10")">
+                                        <div class="text-muted">判断结果</div>
+                                        <div class="fw-bold @(_calcPreview.RecentIsHigh ? "text-danger" : "text-success")">
+                                            @(_calcPreview.RecentIsHigh ? "⚠️ 最近是高点" : "✅ 最近是低点")
+                                        </div>
+                                    </div>
+                                </div>
+                                @if (_calcPreview.RecentIsHigh)
+                                {
+                                    <div class="col-auto">
+                                        <div class="border rounded px-3 py-2 small border-warning">
+                                            <div class="text-muted">加仓解锁价</div>
+                                            <div class="fw-bold">@_calcPreview.BuyUnlock.ToString("F2") 点</div>
+                                            <div class="text-muted">高点 × (1 − @_baseDropPct%)</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-auto">
+                                        <div class="border rounded px-3 py-2 small">
+                                            <div class="text-muted">首次加仓触发价</div>
+                                            @{ var firstBuy = _calcPreview.BuyUnlock * (1 - _dropTrigger / 100.0); }
+                                            <div class="fw-bold text-danger">@firstBuy.ToString("F2") 点</div>
+                                            <div class="text-muted">解锁价 × (1 − @_dropTrigger%)</div>
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="col-auto">
+                                        <div class="border rounded px-3 py-2 small border-warning">
+                                            <div class="text-muted">减仓解锁价</div>
+                                            <div class="fw-bold">@_calcPreview.SellUnlock.ToString("F2") 点</div>
+                                            <div class="text-muted">低点 × (1 + @_baseRisePct%)</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-auto">
+                                        <div class="border rounded px-3 py-2 small">
+                                            <div class="text-muted">首次减仓触发价</div>
+                                            @{ var firstSell = _calcPreview.SellUnlock * (1 + _riseTrigger / 100.0); }
+                                            <div class="fw-bold text-success">@firstSell.ToString("F2") 点</div>
+                                            <div class="text-muted">解锁价 × (1 + @_riseTrigger%)</div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(_calcError))
+                    {
+                        <div class="col-12"><div class="alert alert-warning py-1 small mb-0">@_calcError</div></div>
+                    }
+                </div>
+
+            </div>
+            }
+        </div>
+
         @if (_result != null)
         {
+            <!-- 高低点信息 -->
+            <div class="alert alert-info py-2 mb-3">
+                <span class="me-4">
+                    📊 参考窗口：<strong>@_result.RefWindowStart.ToString("yyyy-MM-dd")</strong> ~ <strong>@_result.RefWindowEnd.ToString("yyyy-MM-dd")</strong>
+                </span>
+                <span class="me-4">
+                    🔺 区间最高点：<strong>@_result.RefHigh.ToString("F2")</strong>（@_result.RefHighDate.ToString("yyyy-MM-dd")）
+                </span>
+                <span class="me-4">
+                    🔻 区间最低点：<strong>@_result.RefLow.ToString("F2")</strong>（@_result.RefLowDate.ToString("yyyy-MM-dd")）
+                </span>
+                <span class="fw-bold @(_result.RecentIsHigh ? "text-danger" : "text-success")">
+                    @(_result.RecentIsHigh ? "⚠️ 最近是高点，等待跌破基础跌幅后开始加仓" : "✅ 最近是低点，等待涨破基础涨幅后开始减仓")
+                </span>
+            </div>
+
             <!-- 收益概览 -->
             <div class="row g-3 mb-4">
                 <div class="col-md-2">
@@ -142,7 +376,7 @@
 
             <!-- 资金曲线 -->
             <div class="card mb-4">
-                <div class="card-header fw-bold">价格走势 + 买卖点 / 资产曲线 vs 基准</div>
+                <div class="card-header fw-bold">资产曲线 + 买卖点 / 沪深300指数</div>
                 <div class="card-body p-0">
                     <div id="gridMainChart" style="width:100%;height:500px;"></div>
                 </div>
@@ -211,18 +445,82 @@
 
     // ── 参数 ──────────────────────────────────────────────
     private double _initialCapital = 100000;
-    private double _basePosition   = 30;   // 底仓 %
-    private double _maxPosition    = 90;   // 最高仓位 %
-    private double _dropTrigger    = 5;    // 下跌 % 触发买入
-    private double _buyStep        = 10;   // 每次买入仓位增量 %
-    private double _riseTrigger    = 5;    // 上涨 % 触发卖出
-    private double _sellStep       = 10;   // 每次卖出仓位减量 %
-    private double _commissionRate = 0.03; // 手续费 %
+    private double _basePosition   = 30;
+    private double _maxPosition    = 90;
+    private double _commissionRate = 0.03;
     private DateTime _startDate = new DateTime(2007, 1, 1);
     private DateTime _endDate   = new DateTime(2024, 12, 31);
 
+    // 高低点参考
+    private double _refYears     = 1;    // 向前查找的年数
+    private double _baseDropPct  = 20;   // 最近是高点时，跌超此幅度才开始加仓
+    private double _baseRisePct  = 20;   // 最近是低点时，涨超此幅度才开始减仓
+
+    // 网格触发
+    private double _dropTrigger  = 5;
+    private double _buyStep      = 10;
+    private double _riseTrigger  = 5;
+    private double _sellStep     = 10;
+
     private GridResult? _result;
     private bool _chartDirty = false;
+    private bool _formulaExpanded = false;
+
+    // ── 动态计算器 ────────────────────────────────────────
+    private DateTime _calcDate = DateTime.Today;
+    private CalcPreview? _calcPreview;
+    private string? _calcError;
+
+    private void UpdateCalcPreview()
+    {
+        _calcError = null;
+        _calcPreview = null;
+        if (_allData.Count == 0) return;
+
+        DateTime winEnd   = _calcDate;
+        DateTime winStart = _calcDate.AddDays(-_refYears * 365.25);
+
+        var refData = _allData
+            .Where(d => d.Date >= winStart && d.Date <= winEnd)
+            .OrderBy(d => d.Date)
+            .ToList();
+
+        if (refData.Count == 0)
+        {
+            _calcError = $"所选日期往前 {_refYears} 年内无数据，请换一个日期";
+            return;
+        }
+
+        var highRow = refData.OrderByDescending(d => d.Close).First();
+        var lowRow  = refData.OrderBy(d => d.Close).First();
+        bool recentIsHigh = highRow.Date >= lowRow.Date;
+
+        _calcPreview = new CalcPreview
+        {
+            WinStart     = winStart,
+            WinEnd       = winEnd,
+            High         = highRow.Close,
+            HighDate     = highRow.Date,
+            Low          = lowRow.Close,
+            LowDate      = lowRow.Date,
+            RecentIsHigh = recentIsHigh,
+            BuyUnlock    = recentIsHigh ? highRow.Close * (1 - _baseDropPct / 100.0) : 0,
+            SellUnlock   = recentIsHigh ? 0 : lowRow.Close * (1 + _baseRisePct / 100.0),
+        };
+    }
+
+    private class CalcPreview
+    {
+        public DateTime WinStart { get; set; }
+        public DateTime WinEnd { get; set; }
+        public double High { get; set; }
+        public DateTime HighDate { get; set; }
+        public double Low { get; set; }
+        public DateTime LowDate { get; set; }
+        public bool RecentIsHigh { get; set; }
+        public double BuyUnlock { get; set; }
+        public double SellUnlock { get; set; }
+    }
 
     // ── 生命周期 ──────────────────────────────────────────
     protected override async Task OnInitializedAsync()
@@ -275,7 +573,10 @@
         { _error = "底仓必须小于最高仓位"; return; }
         if (_buyStep <= 0 || _sellStep <= 0)
         { _error = "买入/卖出仓位步长必须大于0"; return; }
+        if (_refYears <= 0)
+        { _error = "参考年数必须大于0"; return; }
 
+        // 回测区间数据
         var data = _allData
             .Where(d => d.Date >= _startDate && d.Date <= _endDate)
             .OrderBy(d => d.Date)
@@ -283,22 +584,55 @@
 
         if (data.Count < 2) { _error = "数据不足，请调整日期范围"; return; }
 
-        double commission = _commissionRate / 100.0;
-        double totalAsset = _initialCapital;
+        // ── 1. 计算参考窗口的高低点 ──────────────────────
+        // 参考窗口：结束日期往前 _refYears 年
+        DateTime refWindowEnd   = _endDate;
+        DateTime refWindowStart = _endDate.AddDays(-_refYears * 365.25);
 
-        // 第一天：买入底仓
-        double firstPrice = data[0].Close;
-        double positionPct = _basePosition;                          // 当前仓位 %
-        double stockValue  = totalAsset * (positionPct / 100.0);     // 持股市值
-        double cash        = totalAsset - stockValue * (1 + commission); // 扣手续费
-        double shares      = stockValue / firstPrice;                // 持股数量
-        double lastTradePrice = firstPrice;                          // 上次操作价
+        var refData = data
+            .Where(d => d.Date >= refWindowStart && d.Date <= refWindowEnd)
+            .ToList();
+
+        if (refData.Count == 0)
+        { _error = "参考窗口内无数据，请缩短参考年数或调整结束日期"; return; }
+
+        // 找最高点和最低点
+        var highRow = refData.OrderByDescending(d => d.Close).First();
+        var lowRow  = refData.OrderBy(d => d.Close).First();
+
+        double refHigh = highRow.Close;
+        double refLow  = lowRow.Close;
+        DateTime refHighDate = highRow.Date;
+        DateTime refLowDate  = lowRow.Date;
+
+        // 最近是高点还是低点
+        bool recentIsHigh = refHighDate >= refLowDate;
+
+        // 基准价：用于计算基础涨跌幅的参考价格
+        double anchorPrice = recentIsHigh ? refHigh : refLow;
+
+        // 基础阈值价格
+        // 最近是高点：价格需跌到 anchorPrice × (1 - baseDropPct/100) 才开始加仓
+        // 最近是低点：价格需涨到 anchorPrice × (1 + baseRisePct/100) 才开始减仓
+        double buyUnlockPrice  = recentIsHigh ? anchorPrice * (1 - _baseDropPct / 100.0) : 0;
+        double sellUnlockPrice = recentIsHigh ? 0 : anchorPrice * (1 + _baseRisePct / 100.0);
+
+        // ── 2. 初始化 ─────────────────────────────────────
+        double commission  = _commissionRate / 100.0;
+        double firstPrice  = data[0].Close;
+        double positionPct = _basePosition;
+        double stockValue  = _initialCapital * (positionPct / 100.0);
+        double cash        = _initialCapital - stockValue * (1 + commission);
+        double shares      = stockValue / firstPrice;
+
+        // 网格基准价：触发加减仓后更新
+        double gridBasePrice = firstPrice;
 
         var trades = new List<TradeRecord>();
-        var equityCurve    = new List<(string date, double equity)>();
-        var positionCurve  = new List<(string date, double pos)>();
-        var benchmarkCurve = new List<(string date, double equity)>();
-        var priceCurve     = new List<(string date, double price)>();
+        var equityCurve   = new List<(string date, double equity)>();
+        var positionCurve = new List<(string date, double pos)>();
+        var benchCurve    = new List<(string date, double equity)>();
+        var priceCurve    = new List<(string date, double price)>();
         double benchShares = _initialCapital / firstPrice;
 
         trades.Add(new TradeRecord
@@ -312,85 +646,139 @@
             TotalAsset = cash + shares * firstPrice
         });
 
+        // ── 3. 逐日遍历 ───────────────────────────────────
         for (int i = 1; i < data.Count; i++)
         {
-            double price = data[i].Close;
+            double price    = data[i].Close;
             double curTotal = cash + shares * price;
 
-            double changeFromLast = (price - lastTradePrice) / lastTradePrice * 100.0;
+            // 相对网格基准价的变化幅度
+            double changeFromGrid = (price - gridBasePrice) / gridBasePrice * 100.0;
 
-            // 下跌触发买入
-            if (changeFromLast <= -_dropTrigger)
+            if (recentIsHigh)
             {
-                double newPos = Math.Min(positionPct + _buyStep, _maxPosition);
-                double delta  = newPos - positionPct;
-                if (delta > 0.01)
+                // ── 最近是高点模式 ──
+                // 加仓条件：价格已跌破解锁价，且继续下跌超过 dropTrigger
+                bool buyUnlocked = price <= buyUnlockPrice;
+                if (buyUnlocked && changeFromGrid <= -_dropTrigger)
                 {
-                    double buyValue = curTotal * (delta / 100.0);
-                    double cost     = buyValue * (1 + commission);
-                    if (cost <= cash)
+                    double newPos = Math.Min(positionPct + _buyStep, _maxPosition);
+                    double delta  = newPos - positionPct;
+                    if (delta > 0.01)
                     {
-                        shares      += buyValue / price;
-                        cash        -= cost;
+                        double buyValue = curTotal * (delta / 100.0);
+                        double cost     = buyValue * (1 + commission);
+                        if (cost <= cash)
+                        {
+                            shares        += buyValue / price;
+                            cash          -= cost;
+                            positionPct    = newPos;
+                            gridBasePrice  = price;   // 更新网格基准
+                            double ta = cash + shares * price;
+                            trades.Add(new TradeRecord
+                            {
+                                Date = data[i].Date.ToString("yyyy-MM-dd"),
+                                Direction = "买入", Price = price,
+                                PositionChange = delta, PositionAfter = positionPct,
+                                Cash = cash, TotalAsset = ta
+                            });
+                        }
+                    }
+                }
+                // 减仓条件：正常上涨触发（无需解锁）
+                else if (changeFromGrid >= _riseTrigger)
+                {
+                    double newPos = Math.Max(positionPct - _sellStep, _basePosition);
+                    double delta  = positionPct - newPos;
+                    if (delta > 0.01)
+                    {
+                        double sellShares = shares * (delta / positionPct);
+                        double proceeds   = sellShares * price * (1 - commission);
+                        shares      -= sellShares;
+                        cash        += proceeds;
                         positionPct  = newPos;
-                        lastTradePrice = price;
+                        gridBasePrice = price;
                         double ta = cash + shares * price;
                         trades.Add(new TradeRecord
                         {
                             Date = data[i].Date.ToString("yyyy-MM-dd"),
-                            Direction = "买入",
-                            Price = price,
-                            PositionChange = delta,
-                            PositionAfter = positionPct,
-                            Cash = cash,
-                            TotalAsset = ta
+                            Direction = "卖出", Price = price,
+                            PositionChange = delta, PositionAfter = positionPct,
+                            Cash = cash, TotalAsset = ta
                         });
                     }
                 }
             }
-            // 上涨触发卖出
-            else if (changeFromLast >= _riseTrigger)
+            else
             {
-                double newPos = Math.Max(positionPct - _sellStep, _basePosition);
-                double delta  = positionPct - newPos;
-                if (delta > 0.01)
+                // ── 最近是低点模式 ──
+                // 减仓条件：价格已涨破解锁价，且继续上涨超过 riseTrigger
+                bool sellUnlocked = price >= sellUnlockPrice;
+                if (sellUnlocked && changeFromGrid >= _riseTrigger)
                 {
-                    double sellShares = shares * (delta / positionPct);
-                    double proceeds   = sellShares * price * (1 - commission);
-                    shares      -= sellShares;
-                    cash        += proceeds;
-                    positionPct  = newPos;
-                    lastTradePrice = price;
-                    double ta = cash + shares * price;
-                    trades.Add(new TradeRecord
+                    double newPos = Math.Max(positionPct - _sellStep, _basePosition);
+                    double delta  = positionPct - newPos;
+                    if (delta > 0.01)
                     {
-                        Date = data[i].Date.ToString("yyyy-MM-dd"),
-                        Direction = "卖出",
-                        Price = price,
-                        PositionChange = delta,
-                        PositionAfter = positionPct,
-                        Cash = cash,
-                        TotalAsset = ta
-                    });
+                        double sellShares = shares * (delta / positionPct);
+                        double proceeds   = sellShares * price * (1 - commission);
+                        shares      -= sellShares;
+                        cash        += proceeds;
+                        positionPct  = newPos;
+                        gridBasePrice = price;
+                        double ta = cash + shares * price;
+                        trades.Add(new TradeRecord
+                        {
+                            Date = data[i].Date.ToString("yyyy-MM-dd"),
+                            Direction = "卖出", Price = price,
+                            PositionChange = delta, PositionAfter = positionPct,
+                            Cash = cash, TotalAsset = ta
+                        });
+                    }
+                }
+                // 加仓条件：正常下跌触发（无需解锁）
+                else if (changeFromGrid <= -_dropTrigger)
+                {
+                    double newPos = Math.Min(positionPct + _buyStep, _maxPosition);
+                    double delta  = newPos - positionPct;
+                    if (delta > 0.01)
+                    {
+                        double buyValue = curTotal * (delta / 100.0);
+                        double cost     = buyValue * (1 + commission);
+                        if (cost <= cash)
+                        {
+                            shares        += buyValue / price;
+                            cash          -= cost;
+                            positionPct    = newPos;
+                            gridBasePrice  = price;
+                            double ta = cash + shares * price;
+                            trades.Add(new TradeRecord
+                            {
+                                Date = data[i].Date.ToString("yyyy-MM-dd"),
+                                Direction = "买入", Price = price,
+                                PositionChange = delta, PositionAfter = positionPct,
+                                Cash = cash, TotalAsset = ta
+                            });
+                        }
+                    }
                 }
             }
 
             double equity = cash + shares * price;
-            // 重新计算实际仓位比例（市值/总资产）
             positionPct = equity > 0 ? (shares * price / equity * 100.0) : 0;
-            positionPct = Math.Max(positionPct, _basePosition); // 不低于底仓
+            positionPct = Math.Max(positionPct, _basePosition);
 
             equityCurve.Add((data[i].Date.ToString("yyyy-MM-dd"), equity));
             positionCurve.Add((data[i].Date.ToString("yyyy-MM-dd"), positionPct));
-            benchmarkCurve.Add((data[i].Date.ToString("yyyy-MM-dd"), benchShares * price));
+            benchCurve.Add((data[i].Date.ToString("yyyy-MM-dd"), benchShares * price));
             priceCurve.Add((data[i].Date.ToString("yyyy-MM-dd"), price));
         }
 
-        double finalTotal = equityCurve.Last().equity;
+        double finalTotal  = equityCurve.Last().equity;
         double totalReturn = (finalTotal - _initialCapital) / _initialCapital * 100;
-        double years = (data.Last().Date - data.First().Date).TotalDays / 365.25;
+        double years       = (data.Last().Date - data.First().Date).TotalDays / 365.25;
         double annualReturn = years > 0 ? (Math.Pow(finalTotal / _initialCapital, 1.0 / years) - 1) * 100 : 0;
-        double benchFinal = benchmarkCurve.Last().equity;
+        double benchFinal  = benchCurve.Last().equity;
         double benchReturn = (benchFinal - _initialCapital) / _initialCapital * 100;
 
         double peak = _initialCapital, maxDD = 0;
@@ -412,8 +800,15 @@
             Trades          = trades,
             EquityCurve     = equityCurve,
             PositionCurve   = positionCurve,
-            BenchmarkCurve  = benchmarkCurve,
+            BenchmarkCurve  = benchCurve,
             PriceCurve      = priceCurve,
+            RefWindowStart  = refWindowStart,
+            RefWindowEnd    = refWindowEnd,
+            RefHigh         = refHigh,
+            RefHighDate     = refHighDate,
+            RefLow          = refLow,
+            RefLowDate      = refLowDate,
+            RecentIsHigh    = recentIsHigh,
         };
         _chartDirty = true;
     }
@@ -423,14 +818,17 @@
         _initialCapital = 100000;
         _basePosition   = 30;
         _maxPosition    = 90;
+        _commissionRate = 0.03;
+        _startDate      = new DateTime(2007, 1, 1);
+        _endDate        = new DateTime(2024, 12, 31);
+        _refYears       = 1;
+        _baseDropPct    = 20;
+        _baseRisePct    = 20;
         _dropTrigger    = 5;
         _buyStep        = 10;
         _riseTrigger    = 5;
         _sellStep       = 10;
-        _commissionRate = 0.03;
-        _startDate = new DateTime(2007, 1, 1);
-        _endDate   = new DateTime(2024, 12, 31);
-        _result = null;
+        _result         = null;
     }
 
     private async Task RenderCharts()
@@ -479,5 +877,13 @@
         public List<(string date, double pos)> PositionCurve { get; set; } = new();
         public List<(string date, double equity)> BenchmarkCurve { get; set; } = new();
         public List<(string date, double price)> PriceCurve { get; set; } = new();
+        // 高低点信息
+        public DateTime RefWindowStart { get; set; }
+        public DateTime RefWindowEnd { get; set; }
+        public double RefHigh { get; set; }
+        public DateTime RefHighDate { get; set; }
+        public double RefLow { get; set; }
+        public DateTime RefLowDate { get; set; }
+        public bool RecentIsHigh { get; set; }
     }
 }
